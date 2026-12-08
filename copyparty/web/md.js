@@ -543,10 +543,10 @@ if (window.tt && tt.init)
 
 // font size A-A+
 (function () {
-    var font_min = 10, font_max = 32, font_step = 1;
+    var font_min = 10, font_max = 40, font_step = 1;
 
     function set_fontsize(delta) {
-        var size = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+        var size = parseFloat(getComputedStyle(document.documentElement).fontSize) || 24;
         size = Math.max(font_min, Math.min(font_max, Math.round(size + delta)));
         document.documentElement.style.fontSize = size + 'px';
         setTimeout(redraw);

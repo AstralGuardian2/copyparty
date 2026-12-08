@@ -24,7 +24,7 @@ html.z #helpbox a {
 }
 #mw {
 	margin: 0 auto;
-	padding: 0 1.5em;
+	padding-inline: clamp(12px, 2vw, 24px);
 }
 #toast {
 	bottom: auto;
@@ -39,11 +39,11 @@ a {
 	overscroll-behavior-y: none;
 }
 #toc ul {
-	padding-left: 1em;
+	padding-left: 0;
 }
 #toc>ul {
 	text-align: left;
-	padding-left: .5em;
+	padding-left: 0;
 }
 #toc li {
 	list-style-type: none;
@@ -136,7 +136,7 @@ blink {
 		right: 0;
 	}
 	#mp {
-		max-width: 52em;
+		/*max-width: 52em;*/
 		margin-bottom: 6em;
 	}
 	#mn {
@@ -275,16 +275,12 @@ blink {
 	#mw {
 		position: fixed;
 		overflow-y: auto;
-		left: 14em;
-		left: calc(100% - 55em);
-		max-width: none;
+		left: 240px;
 		bottom: 0;
 		scrollbar-color: #eb0 #f7f7f7;
 	}
 	#toc {
-		width: 13em;
-		width: calc(100% - 55.3em);
-		max-width: 30em;
+		width: 200px;
 		background: #eee;
 		position: fixed;
 		overflow-y: auto;
@@ -332,10 +328,6 @@ blink {
 	html.z #toc::-webkit-scrollbar-thumb {
 		background: #b80;
 	}
-}
-@media screen and (min-width: 85.5em) {
-	#toc { width: 30em }
-	#mw { left: 30.5em }
 }
 @media print {
 	@page {
@@ -449,4 +441,9 @@ blink {
 	html.z .mdo td>em {
 		color: #940;
 	}
+}
+
+/*default fontsize*/
+html {
+    font-size: 24px;
 }

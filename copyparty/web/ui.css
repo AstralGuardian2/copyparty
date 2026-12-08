@@ -489,7 +489,7 @@ html.y .mdo a>code {
 	list-style-type: disc;
 }
 .mdo ol>li {
-	margin: .7em 0 .7em 2em;
+	margin: .7em 0 .7em 1em;
 }
 .mdo strong {
 	color: #000;

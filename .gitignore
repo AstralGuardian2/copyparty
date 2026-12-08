@@ -38,6 +38,7 @@ scripts/deps-docker/uncomment.py
 scripts/deps-docker/unhint.py
 contrib/package/arch/pkg/
 contrib/package/arch/src/
+copyparty.conf
 
 # state/logs
 up.*.txt
