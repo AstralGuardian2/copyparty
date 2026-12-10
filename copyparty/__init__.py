@@ -76,6 +76,8 @@ web/browser.js
 web/browser2.html
 web/cf.html
 web/copyparty.gif
+web/custom/player.css
+web/custom/player.js
 web/deps/busy.mp3
 web/deps/easymde.css
 web/deps/easymde.js

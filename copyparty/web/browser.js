@@ -64,7 +64,7 @@ if (1)
 			], [
 				"audio-player",
 				["J/L", "prev/next song"],
-				["U/O", "skip 15sec back/fwd"],
+				["U/O", "skip 10sec back/fwd"],
 				["0..9", "jump to 0%..90%"],
 				["P", "play/pause (also initiates)"],
 				["S", "select playing song"],
@@ -80,7 +80,7 @@ if (1)
 				["Y", "download pic"],
 			], [
 				"video-player",
-				["U/O", "skip 15sec back/fwd"],
+				["U/O", "skip 10sec back/fwd"],
 				["P/K/Space", "play/pause"],
 				["C", "continue playing next"],
 				["V", "loop"],
@@ -822,8 +822,8 @@ ebi('ops').innerHTML = (
 );
 
 
-// collapsed-state toolbar (file actions + player toggle)
-document.body.insertAdjacentHTML('beforeend', (
+// media player
+ebi('widget').innerHTML = (
 	'<div id="wtoggle">' +
 	'<span id="wfs"></span>' +
 	'<span id="wfm"><a' +
@@ -848,9 +848,26 @@ document.body.insertAdjacentHTML('beforeend', (
 	' href="#" id="m3uc" tt="' + L.wt_m3uc + '">📻<span>copy</span></a>' +
 	'</span><a' +
 	'	href="#" id="wtgrid" tt="' + L.wt_grid + '">田</a><a' +
-	'	href="#" id="wtico" tt="' + L.wt_play + '">♫</a>' +
+	'	href="#" id="wtico">♫</a>' +
+	'</div>' +
+	'<div id="widgeti">' +
+	'	<div id="pctl"><a href="#" id="bprev" tt="' + L.wt_prev + '">⏮</a><a href="#" id="bplay" tt="' + L.wt_play + '">▶</a><a href="#" id="bnext" tt="' + L.wt_next + '">⏭</a></div>' +
+	'	<canvas id="pvol" width="288" height="38"></canvas>' +
+	'	<canvas id="barpos"></canvas>' +
+	'	<canvas id="barbuf"></canvas>' +
+	'</div>' +
+	'<div id="np_inf">' +
+	'	<img id="np_img" />' +
+	'	<span id="np_url"></span>' +
+	'	<span id="np_circle"></span>' +
+	'	<span id="np_album"></span>' +
+	'	<span id="np_tn"></span>' +
+	'	<span id="np_artist"></span>' +
+	'	<span id="np_title"></span>' +
+	'	<span id="np_pos"></span>' +
+	'	<span id="np_dur"></span>' +
 	'</div>'
-));
+);
 
 
 // up2k ui
@@ -1341,8 +1358,12 @@ var mpl = (function () {
 
 	ebi('op_player').innerHTML = (
 		'<div><h3>' + L.cl_opts + '</h3><div>' +
+		'<a href="#" class="tgl btn" id="au_loop" tt="' + L.mt_loop + '</a>' +
+		'<a href="#" class="tgl btn" id="au_one" tt="' + L.mt_one + '</a>' +
+		'<a href="#" class="tgl btn" id="au_shuf" tt="' + L.mt_shuf + '</a>' +
 		'<a href="#" class="tgl btn" id="au_aplay" tt="' + L.mt_aplay + '</a>' +
 		'<a href="#" class="tgl btn" id="au_preload" tt="' + L.mt_preload + '</a>' +
+		'<a href="#" class="tgl btn" id="au_prescan" tt="' + L.mt_prescan + '</a>' +
 		'<a href="#" class="tgl btn" id="au_fullpre" tt="' + L.mt_fullpre + '</a>' +
 		'<a href="#" class="tgl btn" id="au_fau" tt="' + L.mt_fau + '</a>' +
 		'<a href="#" class="tgl btn" id="au_waves" tt="' + L.mt_waves + '</a>' +
@@ -1352,10 +1373,17 @@ var mpl = (function () {
 		'<a href="#" class="tgl btn" id="au_os_seek" tt="' + L.mt_oseek + '</a>' +
 		'<a href="#" class="tgl btn" id="au_osd_cv" tt="' + L.mt_oscv + '</a>' +
 		'<a href="#" class="tgl btn" id="au_follow" tt="' + L.mt_follow + '</a>' +
+		'<a href="#" class="tgl btn" id="au_compact" tt="' + L.mt_compact + '</a>' +
 		'</div></div>' +
 
 		'<div><h3>' + L.ml_btns + '</h3><div>' +
 		'<a href="#" class="btn" id="au_uncache" tt="' + L.mt_uncache + '</a>' +
+		'</div></div>' +
+
+		'<div><h3>' + L.ml_pmode + '</h3><div id="pb_mode">' +
+		'<a href="#" class="tgl btn" m="loop" tt="' + L.mt_mloop + '</a>' +
+		'<a href="#" class="tgl btn" m="next" tt="' + L.mt_mnext + '</a>' +
+		'<a href="#" class="tgl btn" m="stop" tt="' + L.mt_mstop + '</a>' +
 		'</div></div>' +
 
 		(have_acode ? (
@@ -1374,18 +1402,36 @@ var mpl = (function () {
 			'</div></div>'
 		) : '') +
 
+		'<div><h3>' + L.ml_tint + '</h3><div>' +
+		'<input type="text" id="pb_tint" value="0" ' + NOAC + ' style="width:2.4em" tt="' + L.mt_tint + '" />' +
+		'</div></div>' +
+
 		'<div><h3 id="h_drc">' + L.ml_drc + '</h3><div id="audio_drc"></div></div>' +
 		'<div><h3>' + L.ml_eq + '</h3><div id="audio_eq"></div></div>' +
 		'<div><h3>' + L.ml_ss + '</h3><div id="audio_ss"></div></div>' +
 		'');
 
 	var r = {
+		"pb_mode": (sread('pb_mode', ['loop', 'next', 'stop']) || 'next').split('-')[0],
 		"os_ctl": bcfg_get('au_os_ctl', have_mctl) && have_mctl,
+		'traversals': 0,
 		'm3ut': '#EXTM3U\n',
 		'np': [{'file': 'nothing'}, ['file']],
 	};
+	bcfg_bind(r, 'one', 'au_one', false, function (v) {
+		if (mp.au)
+			mp.au.loop = !v && r.loop;
+	});
+	bcfg_bind(r, 'loop', 'au_loop', false, function (v) {
+		if (mp.au)
+			mp.au.loop = v;
+	});
+	bcfg_bind(r, 'shuf', 'au_shuf', false, function () {
+		mp.read_order();  // don't bind
+	});
 	bcfg_bind(r, 'aplay', 'au_aplay', true);
 	bcfg_bind(r, 'preload', 'au_preload', true);
+	bcfg_bind(r, 'prescan', 'au_prescan', true);
 	bcfg_bind(r, 'fullpre', 'au_fullpre', false);
 	bcfg_bind(r, 'fau', 'au_fau', MOBILE && !IPHONE, function (v) {
 		mp.nopause();
@@ -1397,8 +1443,7 @@ var mpl = (function () {
 		mp.init_fau();
 	});
 	bcfg_bind(r, 'waves', 'au_waves', true, function (v) {
-		if (!v) npui.unwave();
-		else if (mp && mp.au) npui.loadwave(mp.au.osrc);
+		if (!v) pbar.unwave();
 	});
 	bcfg_bind(r, 'os_seek', 'au_os_seek', !IPHONE, announce);
 	bcfg_bind(r, 'osd_cv', 'au_osd_cv', true, announce);
@@ -1435,6 +1480,35 @@ var mpl = (function () {
 		if (!have_mctl)
 			toast.err(5, L.mp_breq);
 	};
+
+	function draw_pb_mode() {
+		var btns = QSA('#pb_mode>a');
+		for (var a = 0, aa = btns.length; a < aa; a++) {
+			clmod(btns[a], 'on', btns[a].getAttribute("m") == r.pb_mode);
+			btns[a].onclick = set_pb_mode;
+		}
+	}
+	draw_pb_mode();
+
+	function set_pb_mode(e) {
+		ev(e);
+		r.pb_mode = this.getAttribute('m');
+		swrite('pb_mode', r.pb_mode);
+		draw_pb_mode();
+	}
+
+	function set_tint() {
+		var tint = icfg_get('pb_tint', 0);
+		if (!tint)
+			ebi('barbuf').style.removeProperty('background');
+		else
+			ebi('barbuf').style.background = 'rgba(126,163,75,' + (tint / 100.0) + ')';
+	}
+	ebi('pb_tint').oninput = function (e) {
+		swrite('pb_tint', this.value);
+		set_tint();
+	};
+	set_tint();
 
 	r.acode = function (url) {
 		var c = true,
@@ -1514,6 +1588,22 @@ var mpl = (function () {
 		ebi('ac_oth').setAttribute('tt', L.mt_coth.split('"')[0].format(v));
 	};
 
+	r.pp = function () {
+		var adur, apos, playing = mp.au && !mp.au.paused;
+
+		clearTimeout(mpl.t_eplay);
+
+		clmod(ebi('np_inf'), 'playing', playing);
+
+		if (mp.au && isNum(adur = mp.au.duration) && isNum(apos = mp.au.currentTime) && apos >= 0)
+			ebi('np_pos').textContent = s2ms(apos);
+
+		if (!r.os_ctl)
+			return;
+
+		navigator.mediaSession.playbackState = playing ? "playing" : "paused";
+	};
+
 	function setaufollow() {
 		window[(r.follow ? "add" : "remove") + "EventListener"]("resize", scroll2playing);
 	}
@@ -1551,15 +1641,43 @@ var mpl = (function () {
 			tags.artwork = [{ "src": cover, type: "image/jpeg" }];
 		}
 
+		ebi('np_circle').textContent = np.circle || '';
+		ebi('np_album').textContent = np.album || '';
+		ebi('np_tn').textContent = np['.tn'] || '';
+		ebi('np_artist').textContent = np.artist || (fns.length > 1 ? fns[0] : '');
+		ebi('np_title').textContent = np.title || '';
+		ebi('np_dur').textContent = np['.dur'] || '';
+		ebi('np_url').textContent = uricom_dec(get_evpath()) + np.file.split('?')[0];
+		if (!MOBILE && cover)
+			ebi('np_img').setAttribute('src', cover);
+		else
+			ebi('np_img').removeAttribute('src');
+
 		navigator.mediaSession.metadata = new MediaMetadata(tags);
 		navigator.mediaSession.setActionHandler('play', mplay);
 		navigator.mediaSession.setActionHandler('pause', mpause);
-		navigator.mediaSession.setActionHandler('seekbackward', r.os_seek ? function () { seek_au_rel(-15); } : null);
-		navigator.mediaSession.setActionHandler('seekforward', r.os_seek ? function () { seek_au_rel(15); } : null);
+		navigator.mediaSession.setActionHandler('seekbackward', r.os_seek ? function () { seek_au_rel(-10); } : null);
+		navigator.mediaSession.setActionHandler('seekforward', r.os_seek ? function () { seek_au_rel(10); } : null);
 		navigator.mediaSession.setActionHandler('previoustrack', prev_song);
 		navigator.mediaSession.setActionHandler('nexttrack', next_song);
+		r.pp();
 	}
 	r.announce = announce;
+
+	r.stop = function () {
+		if (!r.os_ctl)
+			return;
+
+		// dead code; left for debug
+		navigator.mediaSession.metadata = null;
+		navigator.mediaSession.playbackState = "paused";
+
+		var hs = 'play pause seekbackward seekforward previoustrack nexttrack'.split(/ /g);
+		for (var a = 0; a < hs.length; a++)
+			navigator.mediaSession.setActionHandler(hs[a], null);
+
+		navigator.mediaSession.setPositionState();
+	};
 
 	r.unbuffer = function (url) {
 		if (mp.au2 && (!url || mp.au2.rsrc == url)) {
@@ -1657,6 +1775,20 @@ function MPlayer() {
 			r.au.volume = r.expvol(r.vol);
 	};
 
+	r.shuffle = function () {
+		if (!mpl.shuf)
+			return;
+
+		// durstenfeld
+		for (var a = r.order.length - 1; a > 0; a--) {
+			var b = Math.floor(Math.random() * (a + 1)),
+				c = r.order[a];
+			r.order[a] = r.order[b];
+			r.order[b] = c;
+		}
+	};
+	r.shuffle();
+
 	r.read_order = function () {
 		var order = [],
 			links = QSA('#files>tbody>tr>td:nth-child(1)>a');
@@ -1671,6 +1803,7 @@ function MPlayer() {
 				order.push(tid);
 		}
 		r.order = order;
+		r.shuffle();
 	};
 
 	r.fdir = 0;
@@ -1685,6 +1818,7 @@ function MPlayer() {
 		if (r.au) {
 			r.ftid = r.au.tid;
 			r.au.play();
+			mpl.pp();
 			fader();
 		}
 	};
@@ -1710,6 +1844,7 @@ function MPlayer() {
 		if (r.fvol < 0) {
 			r.fvol = 0;
 			r.au.pause();
+			mpl.pp();
 
 			var t = r.au.currentTime - 0.8;
 			if (isNum(t))
@@ -1733,6 +1868,11 @@ function MPlayer() {
 
 		url = addq(mpl.acode(url), 'cache=987&_=' + ACB);
 		mpl.preload_url = full ? url : null;
+
+		if (mpl.waves)
+			fetch(url.replace(/\bth=(opus|mp3)&/, '') + '&th=p').then(function (x) {
+				x.body.getReader().read();
+			});
 
 		if (full)
 			return fetch(url).then(function (x) {
@@ -1762,6 +1902,11 @@ function MPlayer() {
 		r.au2.onloadeddata = r.au2.onloadedmetadata = r.onpreload;
 		r.au2.preload = "auto";
 		r.au2.src = r.au2.rsrc = url;
+
+		if (mpl.prescan_evp) {
+			mpl.prescan_evp = null;
+			toast.ok(7, L.mm_scank + "\n" + esc(fname));
+		}
 		console.log("preloading " + fname);
 	};
 
@@ -1788,825 +1933,12 @@ function MPlayer() {
 	r.set_ev = function () {
 		mp.au.onended = evau_end;
 		mp.au.onerror = evau_error;
-		mp.au.onprogress = npui.onprogress;
-		mp.au.onplaying = npui.onplaying;
-		mp.au.onpause = npui.onpause;
-		mp.au.onloadeddata = mp.nopause;
-		mp.au.onloadedmetadata = function () {
-			mp.nopause();
-			npui.meta(this);
-		};
+		mp.au.onprogress = pbar.drawpos;
+		mp.au.onplaying = mpui.progress_updater;
+		mp.au.onloadeddata = mp.au.onloadedmetadata = mp.nopause;
 	};
 }
 
-/* ===== npui: fullscreen player (new) ===== */
-var npui = (function () {
-	var r = {}, st = {
-		speed: 1, mode: 'list', muted: false,
-		timerEnd: 0, timerWait: false, timerExpired: false, timerTrack: false,
-		tid: null, curKey: '', rst: 0, explicit: false,
-		posLast: 0, preSig: '', preloaded: '', fpreloaded: '',
-		drag: false, dragPos: 0, lastMs: 0, wurl: null
-	};
-	var POSKEY = 'np_pos_v1', POSN = 5;
-	var root, sheetwrap, sheet, sheet_title, sheet_list, sheet_back;
-	var art, title, sub, kicker, btn_play, btn_mode, btn_speed, btn_timer,
-		btn_dl, btn_mute, btn_close, btn_queue, seek, seek_played, seek_buf,
-		seek_thumb, wave, tcur, tdur, vol, vol_fill, vol_thumb, speed_v,
-		timer_v, sp_back, sp_pop, sp_range, sp_val, sp_one;
-	var ico = {
-		skip: '<svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><g transform="rotate(45 20 20)"><path d="M18.82 33.95A13.5 13.5 0 1 0 6.55 21.68" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M3.06 21.99 7.07 27.66 10.04 21.37z" fill="currentColor"/></g></svg>',
-		play: '<svg class="npui_i_play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 5.7c0-.9 1-1.4 1.7-.9l8 5.5c.6.4.6 1.3 0 1.7l-8 5.5c-.7.5-1.7 0-1.7-.9V5.7Z"/></svg>',
-		pause: '<svg class="npui_i_pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="5" width="3.8" height="14" rx="1.7"/><rect x="13.2" y="5" width="3.8" height="14" rx="1.7"/></svg>',
-		prev: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5.4" y="5.4" width="2.2" height="13.2" rx="1.1"/><path d="M18.8 6.2v11.6c0 .9-1 1.4-1.7.9l-7-5.2a1.1 1.1 0 0 1 0-1.9l7-5.2c.7-.5 1.7 0 1.7.9Z"/></svg>',
-		next: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="16.4" y="5.4" width="2.2" height="13.2" rx="1.1"/><path d="M5.2 6.2v11.6c0 .9 1 1.4 1.7.9l7-5.2a1.1 1.1 0 0 1 0-1.9l-7-5.2c-.7-.5-1.7 0-1.7.9Z"/></svg>',
-		repeat: '<svg class="npui_i_repeat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.4V10a3.6 3.6 0 0 1 3.6-3.6H20"/><path d="m17 3 3 3-3 3"/><path d="M21 12.6V14a3.6 3.6 0 0 1-3.6 3.6H4"/><path d="m7 21-3-3 3-3"/></svg>',
-		shuffle: '<svg class="npui_i_shuffle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5h3.2c1.2 0 2.3.6 3 1.6l5.2 7.4c.7 1 1.8 1.6 3 1.6H21"/><path d="m18 14 3 3-3 3"/><path d="M3 17.5h3.2c1.2 0 2.3-.6 3-1.6l1.3-1.9"/><path d="M14.1 9.6 15.4 7.7c.7-1 1.8-1.6 3-1.6H21"/><path d="m18 3 3 3-3 3"/></svg>',
-		one: '<svg class="npui_i_one" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.4V10a3.6 3.6 0 0 1 3.6-3.6H20"/><path d="m17 3 3 3-3 3"/><path d="M21 12.6V14a3.6 3.6 0 0 1-3.6 3.6H4"/><path d="m7 21-3-3 3-3"/><path d="M11.2 9.2 13 8v6"/></svg>',
-		queue: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5h10M4 12h10M4 17.5h6.5"/><path d="M17.5 10.5v8.1l4-2.4z" fill="currentColor" stroke="none"/></svg>',
-		gauge: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 17.5a9 9 0 1 1 15.6 0"/><path d="M12 13.5 15.6 9.4"/><circle cx="12" cy="14" r="1.4" fill="currentColor" stroke="none"/></svg>',
-		clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="7.4"/><path d="M12 9.4V13l2.4 1.6"/><path d="M9.4 3.4h5.2"/></svg>',
-		dl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10"/><path d="m7.8 10.6 4.2 4.2 4.2-4.2"/><path d="M5 19h14"/></svg>',
-		speaker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 9.6h3.1L12 6.2v11.6l-4.4-3.4H4.5z"/><path d="M15.4 9.2a4 4 0 0 1 0 5.6"/><path d="M17.8 6.9a7.4 7.4 0 0 1 0 10.2"/></svg>',
-		check: '<svg class="npui_check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
-		eq: '<span class="npui_eq" aria-hidden="true"><i></i><i></i><i></i></span>'
-	};
-	var MODELBL = { list: '列表循环', shuffle: '随机播放', one: '单曲循环' };
-
-	function fmt(s) {
-		s = Math.max(0, Math.floor(s || 0));
-		var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = s % 60;
-		if (h)
-			return h + ':' + ('0' + m).slice(-2) + ':' + ('0' + ss).slice(-2);
-		return m + ':' + ('0' + ss).slice(-2);
-	}
-	function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-	function clhas(el, cls) { return !!el && !!el.classList && el.classList.contains(cls); }
-	function nameOf(tid) {
-		var u = (mp && mp.tracks && mp.tracks[tid]) || '';
-		try { u = uricom_dec(u.split('?')[0].split('/').pop()); } catch (ex) { }
-		return u || '...';
-	}
-	function addq0(url, kv) {
-		if (!url) return url;
-		return url + (url.indexOf('?') < 0 ? '?' : '&') + kv;
-	}
-	function keyOf(url) {
-		return url ? url.split('?')[0] : '';
-	}
-
-	function initDom() {
-		var h = '';
-		h += '<div id="npui" aria-hidden="true">';
-		h += '<div id="npui_bg"></div><div id="npui_scrim"></div>';
-		h += '<div id="npui_body">';
-		h += '<header id="npui_head"><div id="npui_meta"><p id="npui_kicker">播放器</p><h1 id="npui_title">未在播放</h1><p id="npui_sub"></p></div>';
-		h += '<button id="npui_close" type="button" aria-label="收起播放器" title="收起播放器">♫</button></header>';
-		h += '<div id="npui_artwrap"><div id="npui_art"><span>♫</span></div></div>';
-		h += '<div id="npui_tools">';
-		h += '<button class="npui_tool" id="npui_speed" type="button" aria-label="播放速度">' + ico.gauge + '<span id="npui_speed_v">1.0×</span></button>';
-		h += '<button class="npui_tool" id="npui_timer" type="button" aria-label="定时关闭">' + ico.clock + '<span id="npui_timer_v">定时关闭</span></button>';
-		h += '<button class="npui_tool" id="npui_dl" type="button" aria-label="下载当前曲目">' + ico.dl + '<span>下载</span></button>';
-		h += '</div>';
-		h += '<div id="npui_volrow"><button id="npui_mute" type="button" aria-label="静音">' + ico.speaker + '</button>';
-		h += '<div id="npui_vol" role="slider" aria-label="音量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"><div id="npui_vol_fill"></div><div id="npui_vol_thumb"></div></div></div>';
-		h += '<div id="npui_seekrow">';
-		h += '<button class="npui_skip" id="npui_back15" type="button" aria-label="后退 15 秒" title="后退 15 秒">' + ico.skip + '<span>15</span></button>';
-		h += '<div id="npui_seekwrap"><div id="npui_seek" role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">';
-		h += '<div id="npui_wave"></div><div id="npui_seek_buf"></div><div id="npui_seek_played"></div><div id="npui_seek_thumb"></div></div>';
-		h += '<div id="npui_times"><span id="npui_tcur">0:00</span><span id="npui_tdur">0:00</span></div></div>';
-		h += '<button class="npui_skip npui_skip_fwd" id="npui_fwd15" type="button" aria-label="前进 15 秒" title="前进 15 秒">' + ico.skip + '<span>15</span></button>';
-		h += '</div>';
-		h += '<div id="npui_ctrl">';
-		h += '<button class="npui_ctl" id="npui_mode" type="button" data-mode="list" aria-label="播放模式：列表循环" title="播放模式">' + ico.repeat + ico.shuffle + ico.one + '</button>';
-		h += '<button class="npui_ctl" id="npui_prev" type="button" aria-label="上一首" title="上一首">' + ico.prev + '</button>';
-		h += '<button class="npui_ctl npui_play" id="npui_play" type="button" aria-label="播放">' + ico.play + ico.pause + '</button>';
-		h += '<button class="npui_ctl" id="npui_next" type="button" aria-label="下一首" title="下一首">' + ico.next + '</button>';
-		h += '<button class="npui_ctl" id="npui_queue" type="button" aria-label="播放列表" title="播放列表">' + ico.queue + '</button>';
-		h += '</div></div>';
-		h += '<div id="npui_speed_back"></div>';
-		h += '<div id="npui_speedpop" role="dialog" aria-label="播放速度">';
-		h += '<div class="npui_sp_head"><span>播放速度</span><b id="npui_sp_val">1.0×</b></div>';
-		h += '<input id="npui_sp_range" type="range" min="0.1" max="3" step="0.1" value="1" aria-label="播放速度" />';
-		h += '<div class="npui_sp_row"><button id="npui_sp_one" type="button">1×</button><span>0.1× – 3.0×</span></div>';
-		h += '</div></div>';
-		h += '<div id="npui_sheetwrap" aria-hidden="true"><div id="npui_sheet_back"></div><div id="npui_sheet" role="dialog" aria-modal="true"><div class="npui_grab"></div><h3 id="npui_sheet_title"></h3><div id="npui_sheet_list"></div></div></div>';
-		var tmp = document.createElement('div');
-		tmp.innerHTML = h;
-		while (tmp.firstChild)
-			document.body.appendChild(tmp.firstChild);
-		document.body.appendChild(ebi('npui_speed_back'));
-		document.body.appendChild(ebi('npui_speedpop'));
-
-		root = ebi('npui');
-		sheetwrap = ebi('npui_sheetwrap');
-		sheet = ebi('npui_sheet');
-		sheet_back = ebi('npui_sheet_back');
-		sheet_title = ebi('npui_sheet_title');
-		sheet_list = ebi('npui_sheet_list');
-		art = ebi('npui_art');
-		title = ebi('npui_title');
-		sub = ebi('npui_sub');
-		kicker = ebi('npui_kicker');
-		btn_play = ebi('npui_play');
-		btn_mode = ebi('npui_mode');
-		btn_speed = ebi('npui_speed');
-		btn_timer = ebi('npui_timer');
-		btn_dl = ebi('npui_dl');
-		btn_mute = ebi('npui_mute');
-		btn_close = ebi('npui_close');
-		btn_queue = ebi('npui_queue');
-		seek = ebi('npui_seek');
-		seek_played = ebi('npui_seek_played');
-		seek_buf = ebi('npui_seek_buf');
-		seek_thumb = ebi('npui_seek_thumb');
-		wave = ebi('npui_wave');
-		tcur = ebi('npui_tcur');
-		tdur = ebi('npui_tdur');
-		vol = ebi('npui_vol');
-		vol_fill = ebi('npui_vol_fill');
-		vol_thumb = ebi('npui_vol_thumb');
-		speed_v = ebi('npui_speed_v');
-		timer_v = ebi('npui_timer_v');
-		sp_back = ebi('npui_speed_back');
-		sp_pop = ebi('npui_speedpop');
-		sp_range = ebi('npui_sp_range');
-		sp_val = ebi('npui_sp_val');
-		sp_one = ebi('npui_sp_one');
-
-		clmod(document.documentElement, 'npui_ios', !!IPHONE);
-		bindEvents();
-	}
-
-	function bindEvents() {
-		btn_close.onclick = function (e) { ev(e); r.close(); };
-		btn_play.onclick = function (e) { ev(e); if (mp) playpause(e); };
-		ebi('npui_prev').onclick = function (e) { ev(e); if (mp) prev_song(e); };
-		ebi('npui_next').onclick = function (e) { ev(e); if (mp) next_song(e); };
-		ebi('npui_back15').onclick = function (e) { ev(e); if (mp) seek_au_rel(-15); repaint(); };
-		ebi('npui_fwd15').onclick = function (e) { ev(e); if (mp) seek_au_rel(15); repaint(); };
-		btn_mode.onclick = function (e) { ev(e); cycleMode(); };
-		btn_speed.onclick = function (e) { ev(e); toggleSpeed(); };
-		btn_timer.onclick = function (e) { ev(e); openSheet('timer'); };
-		btn_dl.onclick = function (e) { ev(e); dl_song(); };
-		btn_queue.onclick = function (e) { ev(e); openSheet('queue'); };
-		btn_mute.onclick = function (e) { ev(e); toggleMute(); };
-
-		bindRange(seek, function (v) { st.drag = true; st.dragPos = v; repaint(true); }, function (v) {
-			st.drag = false;
-			var au = mp && mp.au;
-			if (au && isNum(au.duration) && au.duration > 0)
-				seek_au_sec(v * au.duration);
-		});
-		bindRange(vol, function (v) {
-			if (mp) mp.setvol(v);
-			st.muted = false;
-			repaint();
-		}, null);
-
-		sp_range.oninput = function () { setSpeed(parseFloat(this.value)); };
-		sp_one.onclick = function (e) { ev(e); setSpeed(1); };
-		sp_back.onclick = function (e) { ev(e); closeSpeed(); };
-
-		sheet_back.onclick = function (e) { ev(e); closeSheet(); };
-		sheetwrap.onclick = function (e) { if (e.target == sheetwrap) closeSheet(); };
-
-		document.addEventListener('keydown', function (e) {
-			if (e.key != 'Escape' && e.key != 'Esc')
-				return;
-			if (clhas(sp_pop, 'open')) { closeSpeed(); e.stopPropagation(); e.preventDefault(); }
-			else if (clhas(sheetwrap, 'open')) { closeSheet(); e.stopPropagation(); e.preventDefault(); }
-		}, true);
-
-		window.addEventListener('pagehide', function () { saveNow(true); });
-		document.addEventListener('visibilitychange', function () {
-			if (document.visibilityState == 'hidden') saveNow(true);
-		});
-	}
-
-	function bindRange(el, onMove, onDone) {
-		var drag = false;
-		function ratio(e) {
-			var rect = el.getBoundingClientRect();
-			return clamp01((e.clientX - rect.left) / (rect.width || 1));
-		}
-		function down(e) {
-			if (e.button && e.button != 0) return;
-			drag = true;
-			try { el.setPointerCapture(e.pointerId); } catch (ex) { }
-			onMove(ratio(e));
-			e.preventDefault();
-		}
-		function move(e) { if (drag) onMove(ratio(e)); }
-		function up(e) {
-			if (!drag) return;
-			drag = false;
-			try { el.releasePointerCapture(e.pointerId); } catch (ex) { }
-			if (onDone) onDone(ratio(e));
-		}
-		el.addEventListener('pointerdown', down);
-		el.addEventListener('pointermove', move);
-		el.addEventListener('pointerup', up);
-		el.addEventListener('pointercancel', function () { drag = false; });
-		el.addEventListener('keydown', function (e) {
-			var d = e.key == 'ArrowRight' || e.key == 'ArrowUp' ? 0.02 : e.key == 'ArrowLeft' || e.key == 'ArrowDown' ? -0.02 : 0;
-			if (!d) return;
-			var cur = parseFloat(el.getAttribute('aria-valuenow')) || 0;
-			var v = clamp01(cur / 100 + d);
-			if (el == seek) {
-				st.drag = true;
-				st.dragPos = v;
-				repaint(true);
-				st.drag = false;
-				var au = mp && mp.au;
-				if (au && isNum(au.duration) && au.duration > 0)
-					seek_au_sec(v * au.duration);
-			}
-			else onMove(v);
-			e.preventDefault();
-		});
-	}
-
-	function refresh() {
-		if (!mp || !mp.au) {
-			kicker.textContent = '播放器';
-			title.textContent = '未在播放';
-			sub.textContent = '点击播放键开始播放当前文件夹';
-			art.className = 'npui_art';
-			st.tid = null;
-			st.curKey = '';
-			if (btn_play) btn_play.classList.remove('on');
-			repaint();
-			return;
-		}
-
-		var np = (mpl.np && mpl.np[0]) || {},
-			file = np.file || '',
-			au = mp.au,
-			tid = au.tid,
-			fn = file && file != 'nothing' ? file.split('?')[0] : nameOf(tid),
-			artist = np.artist || '',
-			album = np.album || '',
-			meta = artist || album || uricom_dec(get_evpath());
-
-		kicker.textContent = '正在播放';
-		title.textContent = fn;
-		sub.textContent = meta;
-		art.className = 'npui_art npui_art' + (1 + Math.abs(hashTid(tid)) % 3);
-		if (btn_play) btn_play.classList.remove('on');
-		st.tid = tid;
-		repaint();
-	}
-
-	function hashTid(tid) {
-		var s = String(tid || ''), h = 0;
-		for (var a = 0; a < s.length; a++)
-			h = ((h << 5) - h + s.charCodeAt(a)) | 0;
-		return h;
-	}
-
-	function repaint(preview) {
-		var au = mp && mp.au;
-		if (st.drag) preview = true;
-		var dur = au && isNum(au.duration) && isFinite(au.duration) && au.duration > 0 ? au.duration : 0;
-		var pos = au && isNum(au.currentTime) ? au.currentTime : 0;
-		if (preview && dur > 0) pos = st.dragPos * dur;
-		pos = Math.max(0, Math.min(pos, dur || pos));
-		if (dur > 0) {
-			var pct = (pos / dur) * 100;
-			seek_played.style.width = pct + '%';
-			seek_thumb.style.left = pct + '%';
-			seek.setAttribute('aria-valuenow', Math.round(pct));
-		}
-		else {
-			seek_played.style.width = '0%';
-			seek_thumb.style.left = '0%';
-			seek.setAttribute('aria-valuenow', 0);
-		}
-		tcur.textContent = fmt(pos);
-		tdur.textContent = fmt(dur);
-		var buf = 0;
-		if (au && au.buffered && au.buffered.length) {
-			for (var a = 0; a < au.buffered.length; a++)
-				if (au.buffered.start(a) <= pos && pos <= au.buffered.end(a))
-					buf = au.buffered.end(a);
-			if (!buf) buf = au.buffered.end(au.buffered.length - 1);
-		}
-		seek_buf.style.width = dur > 0 ? Math.min(100, (buf / dur) * 100) + '%' : '0%';
-		if (au) {
-			var playing = !au.paused;
-			btn_play.classList.toggle('on', playing);
-			btn_play.setAttribute('aria-label', playing ? '暂停' : '播放');
-		}
-		else {
-			btn_play.classList.remove('on');
-			btn_play.setAttribute('aria-label', '播放');
-		}
-		var v = mp ? mp.vol : 1;
-		if (st.muted) v = 0;
-		vol_fill.style.width = (v * 100) + '%';
-		vol_thumb.style.left = (v * 100) + '%';
-		vol.setAttribute('aria-valuenow', Math.round(v * 100));
-		clmod(btn_mute, 'on', !!st.muted);
-		btn_mute.setAttribute('aria-label', st.muted ? '取消静音' : '静音');
-		timerLabel();
-		spdLabel();
-		btn_mode.setAttribute('data-mode', st.mode);
-		clmod(btn_mode, 'on', st.mode != 'list');
-		btn_mode.setAttribute('aria-label', '播放模式：' + MODELBL[st.mode]);
-		if (mpl.os_ctl) {
-			try {
-				if (au)
-					navigator.mediaSession.playbackState = au.paused ? 'paused' : 'playing';
-				if (dur > 0 && Date.now() - st.lastMs > 900) {
-					st.lastMs = Date.now();
-					navigator.mediaSession.setPositionState({
-						duration: dur,
-						position: Math.min(pos, dur),
-						playbackRate: st.speed
-					});
-				}
-			}
-			catch (ex) { }
-		}
-	}
-
-	function spdLabel() {
-		var txt = (st.speed % 1 ? st.speed : st.speed.toFixed(1)) + '×';
-		speed_v.textContent = txt;
-		sp_val.textContent = txt;
-		clmod(btn_speed, 'on', st.speed != 1);
-	}
-
-	function timerLabel() {
-		var txt = '定时关闭', on = false;
-		if (st.timerEnd) {
-			var rem = (st.timerEnd - Date.now()) / 1000;
-			if (rem < 0) rem = 0;
-			txt = fmt(rem);
-			on = true;
-		}
-		else if (st.timerExpired) {
-			txt = '等待结束';
-			on = true;
-		}
-		else if (st.timerTrack) {
-			txt = '本曲后停止';
-			on = true;
-		}
-		timer_v.textContent = txt;
-		clmod(btn_timer, 'on', on);
-		btn_timer.setAttribute('aria-label', txt == '定时关闭' ? '定时关闭' : '定时关闭，' + txt);
-	}
-
-	function tick() {
-		if (mp && mp.au) {
-			if (mp.au.tid != st.tid)
-				refresh();
-			preloadNext();
-			if (!mp.au.paused && Date.now() - st.posLast > 5000)
-				saveNow(false);
-		}
-		if (st.timerEnd && Date.now() >= st.timerEnd) {
-			if (st.timerWait) {
-				st.timerEnd = 0;
-				st.timerExpired = true;
-				toast.inf(5, '定时关闭：倒计时结束，等本曲播完再停');
-			}
-			else {
-				st.timerEnd = 0;
-				stopNow('定时关闭：已暂停播放');
-			}
-			repaint();
-		}
-		if (r.is_open)
-			repaint();
-	}
-
-	function stopNow(msg) {
-		if (mp && mp.au && !mp.au.paused)
-			mp.fade_out();
-		else if (mp && mp.au)
-			mp.au.pause();
-		if (msg)
-			toast.inf(5, msg);
-	}
-
-	function preloadNext() {
-		if (!mp || !mp.au || !mpl.preload || st.mode == 'one' || !mp.order || mp.order.length < 2)
-			return;
-		var dur = mp.au.duration, pos = mp.au.currentTime;
-		if (!isNum(dur) || dur <= 0 || !isNum(pos))
-			return;
-		var rem = pos > 1 ? dur - pos : 999,
-			full = null;
-		if (rem < 7 || (!mpl.fullpre && (rem < 40 || (rem < 90 && pos > 10))))
-			full = false;
-		else if (rem < 60 && mpl.fullpre && st.fpreloaded != mp.au.rsrc)
-			full = true;
-		if (full === null)
-			return;
-		var i = mp.order.indexOf(mp.au.tid);
-		if (i < 0)
-			return;
-		var j = (i + 1) % mp.order.length;
-		if (j == i)
-			return;
-		var sig = mp.au.rsrc + (full ? 'f' : 'n');
-		if (st.preSig == sig)
-			return;
-		st.preSig = sig;
-		if (full) st.fpreloaded = mp.au.rsrc;
-		else st.preloaded = mp.au.rsrc;
-		try { mp.preload(mp.tracks[mp.order[j]], full); }
-		catch (ex) { }
-	}
-
-	function track(tid, url, seek) {
-		if (!url) return;
-		st.curKey = keyOf(url);
-		st.tid = tid;
-		st.preSig = '';
-		st.preloaded = st.fpreloaded = '';
-		st.explicit = isNum(seek) && seek > 0;
-		st.rst = st.explicit ? 0 : posGet(st.curKey);
-		st.posLast = 0;
-		applySpeed();
-		loadwave(url);
-		if (mp && mp.au && mp.au.readyState >= 1)
-			meta(mp.au);
-		refresh();
-	}
-
-	function meta(au) {
-		if (!au || au !== mp.au || !st.rst)
-			return;
-		var dur = au.duration, pos = st.rst;
-		st.rst = 0;
-		if (isNum(dur) && dur > 0 && pos >= 5 && pos + 10 < dur)
-			try { au.currentTime = pos; } catch (ex) { }
-		repaint();
-	}
-
-	function onpause(e) {
-		var au = e && e.target ? e.target : (mp && mp.au);
-		if (au && au.osrc)
-			saveFor(au.osrc, au.currentTime, au.duration, true);
-		if (r.is_open) repaint();
-	}
-	function onplaying() { if (r.is_open) repaint(); }
-	function onprogress() { if (r.is_open) repaint(); }
-	function beforePlay() {
-		if (mp && mp.au && mp.au.osrc)
-			saveFor(mp.au.osrc, mp.au.currentTime, mp.au.duration, true);
-	}
-
-	function posGet(url) {
-		var key = keyOf(url);
-		if (!key) return 0;
-		var d = jread(POSKEY, {});
-		if (!d || !d[key] || !isNum(d[key][0]))
-			return 0;
-		return d[key][0];
-	}
-
-	function saveFor(url, pos, dur, force) {
-		var key = keyOf(url);
-		if (!key) return;
-		var now = Date.now();
-		if (!force && now - st.posLast < 5000) return;
-		st.posLast = now;
-		var d = jread(POSKEY, {});
-		if (!d || typeof d != 'object') d = {};
-		if (!isNum(pos) || !isNum(dur) || dur <= 0 || pos < 5 || dur - pos < 10)
-			delete d[key];
-		else
-			d[key] = [Math.round(pos), now];
-		var ks = Object.keys(d);
-		if (ks.length > POSN) {
-			ks.sort(function (a, b) { return d[b][1] - d[a][1]; });
-			for (var a = POSN; a < ks.length; a++)
-				delete d[ks[a]];
-		}
-		jwrite(POSKEY, d);
-	}
-
-	function delPos(url) {
-		var key = keyOf(url);
-		if (!key) return;
-		var d = jread(POSKEY, {});
-		if (d && d[key]) {
-			delete d[key];
-			jwrite(POSKEY, d);
-		}
-	}
-
-	function saveNow(force) {
-		if (mp && mp.au && mp.au.osrc)
-			saveFor(mp.au.osrc, mp.au.currentTime, mp.au.duration, force);
-	}
-
-	function onEnded() {
-		if (mp && mp.au && mp.au.osrc)
-			delPos(mp.au.osrc);
-		if (st.timerTrack) {
-			st.timerTrack = false;
-			toast.inf(5, '定时关闭：本曲播完，已暂停');
-			repaint();
-			return true;
-		}
-		if (st.timerExpired) {
-			st.timerExpired = false;
-			toast.inf(5, '定时关闭：本曲播完，已暂停');
-			repaint();
-			return true;
-		}
-		return false;
-	}
-
-	function loadwave(url) {
-		if (!mpl.waves || !url) { unwave(); return; }
-		var clean = url.replace(/[?&]th=[^&]*/g, '');
-		if (/[?&]$/.test(clean)) clean = clean.slice(0, -1);
-		var wu = addq0(clean, 'th=p');
-		st.wurl = wu;
-		var img = new Image();
-		img.onload = function () {
-			if (st.wurl != wu) return;
-			wave.style.backgroundImage = 'url("' + wu + '")';
-		};
-		img.onerror = function () {
-			if (st.wurl == wu) unwave();
-		};
-		img.src = wu;
-	}
-	function unwave() {
-		st.wurl = null;
-		if (wave) wave.style.backgroundImage = '';
-	}
-
-	function applySpeed() {
-		if (!mp) return;
-		if (mp.au) mp.au.playbackRate = st.speed;
-		if (mp.au2) mp.au2.playbackRate = st.speed;
-	}
-	function setSpeed(v) {
-		st.speed = Math.max(0.1, Math.min(3, Math.round(v * 10) / 10));
-		applySpeed();
-		sp_range.value = st.speed;
-		spdLabel();
-		repaint();
-	}
-	function toggleSpeed() {
-		if (clhas(sp_pop, 'open')) { closeSpeed(); return; }
-		sp_range.value = st.speed;
-		spdLabel();
-		clmod(sp_back, 'open', 1);
-		clmod(sp_pop, 'open', 1);
-	}
-	function closeSpeed() {
-		if (!sp_pop) return;
-		clmod(sp_back, 'open', 0);
-		clmod(sp_pop, 'open', 0);
-	}
-
-	function toggleMute() {
-		st.muted = !st.muted;
-		if (mp && mp.au) {
-			if (st.muted) mp.au.volume = 0;
-			else mp.au.volume = mp.expvol(mp.vol);
-		}
-		repaint();
-	}
-
-	function cycleMode() {
-		var modes = ['list', 'shuffle', 'one'];
-		var i = modes.indexOf(st.mode);
-		setMode(modes[(i + 1) % modes.length]);
-	}
-
-	function setMode(mode) {
-		if (mode == st.mode) return;
-		if (st.mode == 'shuffle')
-			restoreOrder();
-		if (mode == 'shuffle')
-			shuffleOrder();
-		st.mode = mode;
-		if (mp && mp.au)
-			mp.au.loop = false;
-		refresh();
-		toast.inf(3, '播放模式：' + MODELBL[mode]);
-	}
-
-	function shuffleOrder() {
-		if (!mp || !mp.order || mp.order.length < 2 || st.shuffled)
-			return;
-		st.order0 = mp.order.slice();
-		for (var a = mp.order.length - 1; a > 0; a--) {
-			var b = Math.floor(Math.random() * (a + 1)),
-				c = mp.order[a];
-			mp.order[a] = mp.order[b];
-			mp.order[b] = c;
-		}
-		st.shuffled = true;
-	}
-	function restoreOrder() {
-		if (!st.shuffled) return;
-		if (st.order0 && mp)
-			mp.order = st.order0.slice();
-		st.shuffled = false;
-		st.order0 = null;
-	}
-	function newOrder() {
-		st.shuffled = false;
-		st.order0 = null;
-		if (st.mode == 'shuffle')
-			shuffleOrder();
-	}
-
-	function openSheet(kind) {
-		sheet_list.innerHTML = '';
-		sheet_title.textContent = kind == 'timer' ? '定时关闭' : '当前播放列表';
-		sheetwrap.setAttribute('aria-hidden', 'false');
-		clmod(sheetwrap, 'open', 1);
-		if (kind == 'queue')
-			buildQueue();
-		else
-			buildTimer();
-	}
-
-	function closeSheet() {
-		if (!sheetwrap) return;
-		clmod(sheetwrap, 'open', 0);
-		sheetwrap.setAttribute('aria-hidden', 'true');
-	}
-
-	function addItem(label, on, fn) {
-		var b = document.createElement('button');
-		b.type = 'button';
-		b.className = 'npui_item' + (on ? ' on' : '');
-		b.innerHTML = '<b>' + label + '</b>';
-		b.onclick = fn;
-		sheet_list.appendChild(b);
-		return b;
-	}
-
-	function buildQueue() {
-		var np = mpl.np && mpl.np[0] || {},
-			cur = mp && mp.au ? mp.au.tid : null,
-			order = (mp && mp.order) || [];
-		if (!order.length) {
-			addItem('当前文件夹没有音频', false, function () { });
-			return;
-		}
-		for (var a = 0; a < order.length; a++) {
-			var tid = order[a],
-				b = document.createElement('button'),
-				cur0 = tid == cur,
-				eq = document.createElement('span');
-			b.type = 'button';
-			b.className = 'npui_item' + (cur0 ? ' on' : '');
-			eq.className = 'npui_qi';
-			eq.innerHTML = cur0 ? ico.eq : '<span class="npui_qn">' + (a + 1) + '</span>';
-			b.appendChild(eq);
-			var t = document.createElement('b');
-			t.textContent = nameOf(tid);
-			b.appendChild(t);
-			(function (tid, bb) {
-				bb.onclick = function () {
-					closeSheet();
-					play(tid, true);
-				};
-			})(tid, b);
-			sheet_list.appendChild(b);
-		}
-	}
-
-	function buildTimer() {
-		var min = [10, 20, 30, 60];
-		if (st.timerEnd || st.timerExpired || st.timerTrack)
-			addItem('关闭定时', false, function () { cancelTimer(); });
-		for (var a = 0; a < min.length; a++)
-			(function (v) {
-				addItem(v + ' 分钟', false, function () { setTimer(v); });
-			})(min[a]);
-
-		var row = document.createElement('div');
-		row.className = 'npui_custom';
-		row.innerHTML = '<input id="npui_tmin" type="number" inputmode="numeric" min="1" max="1440" placeholder="分钟" aria-label="自定义分钟数" /><button id="npui_tset" type="button" class="npui_set">设置</button>';
-		sheet_list.appendChild(row);
-		var inp = ebi('npui_tmin'), btn = ebi('npui_tset');
-		function apply() {
-			var v = parseInt(inp.value, 10);
-			if (!v || v < 1 || v > 1440) {
-				toast.warn(3, '请输入 1–1440 分钟');
-				return;
-			}
-			setTimer(v);
-		}
-		btn.onclick = apply;
-		inp.onkeydown = function (e) {
-			if (e.key == 'Enter') { e.preventDefault(); apply(); }
-		};
-
-		var sw = document.createElement('button');
-		sw.type = 'button';
-		sw.className = 'npui_item npui_switch' + (st.timerWait ? ' on' : '');
-		sw.innerHTML = '<span class="npui_swbox">' + (st.timerWait ? ico.check : '') + '</span><b>播完整首再停止</b>';
-		sw.onclick = function () {
-			st.timerWait = !st.timerWait;
-			clmod(sw, 'on', st.timerWait);
-			sw.querySelector('.npui_swbox').innerHTML = st.timerWait ? ico.check : '';
-			if (st.timerExpired && !st.timerWait)
-				stopNow('定时关闭：已暂停播放');
-		};
-		sheet_list.appendChild(sw);
-		addItem('播完当前音频就停止', st.timerTrack, endAfterTrack);
-	}
-
-	function endAfterTrack() {
-		st.timerEnd = 0;
-		st.timerExpired = false;
-		st.timerTrack = true;
-		closeSheet();
-		toast.inf(3, '定时关闭：播完当前曲目后停止');
-		repaint();
-	}
-	function setTimer(min) {
-		st.timerEnd = Date.now() + min * 60000;
-		st.timerExpired = false;
-		st.timerTrack = false;
-		closeSheet();
-		toast.inf(3, '定时关闭：' + min + ' 分钟后' + (st.timerWait ? '，播完当前曲目后停止' : '停止'));
-		repaint();
-	}
-	function cancelTimer() {
-		st.timerEnd = 0;
-		st.timerExpired = false;
-		st.timerTrack = false;
-		closeSheet();
-		toast.inf(3, '已关闭定时');
-		repaint();
-	}
-
-	function setOpen(open) {
-		if (r.is_open == open) return;
-		r.is_open = open;
-		clmod(document.documentElement, 'np_open', open);
-		clmod(root, 'open', open);
-		root.setAttribute('aria-hidden', open ? 'false' : 'true');
-		if (open) {
-			closeSheet();
-			closeSpeed();
-			refresh();
-			repaint();
-		}
-		else {
-			closeSheet();
-			closeSpeed();
-			saveNow(true);
-		}
-	}
-
-	function setvis() {
-		var no = !has(perms, 'read') || showfile.abrt;
-		var wt = ebi('wtoggle');
-		if (wt) wt.style.display = no ? 'none' : '';
-		if (no && r.is_open) r.close();
-	}
-
-	r.open = function () { setOpen(true); return true; };
-	r.close = function () { if (!r.is_open) return false; setOpen(false); return true; };
-	r.toggle = function (e) {
-		if (r.is_open) r.close();
-		else r.open();
-		if (e) ev(e);
-		return false;
-	};
-	r.is_open = false;
-	r.tick = tick;
-	r.refresh = refresh;
-	r.repaint = repaint;
-	r.track = track;
-	r.meta = meta;
-	r.onpause = onpause;
-	r.onplaying = onplaying;
-	r.onprogress = onprogress;
-	r.beforePlay = beforePlay;
-	r.onEnded = onEnded;
-	r.newOrder = newOrder;
-	r.loadwave = loadwave;
-	r.unwave = unwave;
-	r.saveNow = saveNow;
-	r.setvis = setvis;
-	r.speed = function () { return st.speed; };
-	r.mode = function () { return st.mode; };
-	r.timerLabel = timerLabel;
-
-	initDom();
-	setInterval(tick, 200);
-	return r;
-})();
 
 function ft2dict(tr, skip) {
 	var th = ebi('files').tHead.rows[0].cells,
@@ -2633,26 +1965,55 @@ function ft2dict(tr, skip) {
 }
 
 
-// collapsed-state toolbar (file actions + player toggle)
-var wtoggle = (function () {
+// toggle player widget
+var widget = (function () {
 	var r = {},
+		widget = ebi('widget'),
 		wtico = ebi('wtico'),
 		nptxt = ebi('nptxt'),
 		npirc = ebi('npirc'),
 		m3ua = ebi('m3ua'),
-		m3uc = ebi('m3uc');
+		m3uc = ebi('m3uc'),
+		touchmode = false,
+		was_paused = true;
 
-	r.setvis = function () {
-		var no = !has(perms, 'read') || showfile.abrt;
-		var wt = ebi('wtoggle');
-		if (wt)
-			wt.style.display = no ? 'none' : '';
-		if (no)
-			npui.close();
+	r.open = function () {
+		return r.set(true);
 	};
+	r.close = function () {
+		return r.set(false);
+	};
+	r.set = function (is_open) {
+		if (r.is_open == is_open)
+			return false;
 
+		clmod(document.documentElement, 'np_open', is_open);
+		clmod(widget, 'open', is_open);
+		bcfg_set('au_open', r.is_open = is_open);
+		if (vbar) {
+			pbar.onresize();
+			vbar.onresize();
+		}
+		return true;
+	};
+	r.toggle = function (e) {
+		r.open() || r.close();
+		ev(e);
+		return false;
+	};
+	r.paused = function (paused) {
+		if (was_paused != paused) {
+			was_paused = paused;
+			ebi('bplay').innerHTML = paused ? '▶' : '⏸';
+		}
+	};
+	r.setvis = function () {
+		widget.style.display = !has(perms, "read") || showfile.abrt ? 'none' : '';
+	};
 	wtico.onclick = function (e) {
-		npui.toggle(e);
+		if (!touchmode)
+			r.toggle(e);
+
 		return false;
 	};
 	npirc.onclick = nptxt.onclick = function (e) {
@@ -2716,55 +2077,457 @@ var wtoggle = (function () {
 			toast.ok(15, L.m3u_clip, null, 'top');
 		});
 	};
+	r.set(sread('au_open') == 1);
+	setTimeout(function () {
+		clmod(widget, 'anim', 1);
+	}, 10);
+	return r;
+})();
+
+
+function canvas_cfg(can) {
+	var r = {},
+		b = can.getBoundingClientRect(),
+		mul = window.devicePixelRatio || 1;
+
+	r.w = b.width;
+	r.h = b.height;
+	can.width = r.w * mul;
+	can.height = r.h * mul;
+
+	r.can = can;
+	r.ctx = can.getContext('2d');
+	r.ctx.scale(mul, mul);
+	return r;
+}
+
+
+function glossy_grad(can, h, s, l) {
+	var g = can.ctx.createLinearGradient(0, 0, 0, can.h),
+		p = [0, 0.49, 0.50, 1];
+
+	for (var a = 0; a < p.length; a++)
+		g.addColorStop(p[a], 'hsl(' + h + ',' + s[a] + '%,' + l[a] + '%)');
+
+	return g;
+}
+
+
+// buffer/position bar
+var pbar = (function () {
+	var r = {},
+		bau = null,
+		html_txt = 'a',
+		lastmove = 0,
+		mousepos = 0,
+		t_redraw = 0,
+		gradh = -1,
+		grad;
+
+	r.onresize = function () {
+		if (!widget.is_open && r.buf)
+			return;
+
+		r.buf = canvas_cfg(ebi('barbuf'));
+		r.pos = canvas_cfg(ebi('barpos'));
+		r.buf.ctx.font = '.5em sans-serif';
+		r.pos.ctx.font = '.9em sans-serif';
+		r.pos.ctx.strokeStyle = 'rgba(24,56,0,0.5)';
+		r.drawbuf();
+		r.drawpos();
+		if (!r.pos.can.onmouseleave)
+			mleave();
+	};
+
+	r.loadwaves = function (url) {
+		r.wurl = url;
+		var img = new Image();
+		img.onload = function () {
+			if (r.wurl != url)
+				return;
+
+			r.wimg = img;
+			r.onresize();
+		};
+		img.src = url;
+	};
+
+	r.unwave = function () {
+		r.wurl = r.wimg = null;
+	}
+
+	function mmove(e) {
+		var adur;
+		if (e.buttons || !mp || !mp.au || !isNum(adur = mp.au.duration))
+			return;
+
+		var rect = r.pos.can.getBoundingClientRect(),
+			x = e.clientX - rect.left,
+			mul = x * 1.0 / rect.width;
+
+		mousepos = adur * mul;
+		lastmove = Date.now();
+		r.drawpos();
+	}
+	function menter() {
+		r.pos.can.onmousemove = mmove;
+		r.pos.can.onmouseleave = mleave;
+	}
+	function mleave() {
+		r.pos.can.onmousemove = null;
+		r.pos.can.onmouseleave = null;
+		r.pos.can.onmouseenter = menter;
+		if (lastmove) {
+			lastmove = 0;
+			r.drawpos();
+		}
+	}
+
+	r.drawbuf = function () {
+		var bc = r.buf,
+			pc = r.pos,
+			bctx = bc.ctx,
+			apos, adur;
+
+		if (!widget.is_open)
+			return;
+
+		bctx.clearRect(0, 0, bc.w, bc.h);
+
+		if (!mp || !mp.au || !isNum(adur = mp.au.duration) || !isNum(apos = mp.au.currentTime) || apos < 0 || adur < apos)
+			return;  // not-init || unsupp-codec
+
+		bau = mp.au;
+
+		var sm = bc.w * 1.0 / mp.au.duration,
+			gk = bc.h + '/' + themen,
+			dz = themen == 'dz',
+			dy = themen == 'dy';
+
+		if (gradh != gk) {
+			gradh = gk;
+			grad = glossy_grad(bc, dz ? 120 : 85,
+				dy ? [0, 0, 0, 0] : [35, 40, 37, 35],
+				dy ? [20, 24, 22, 20] : light ? [45, 56, 50, 45] : [42, 51, 47, 42]);
+		}
+		bctx.fillStyle = grad;
+		for (var a = 0; a < mp.au.buffered.length; a++) {
+			var x1 = sm * mp.au.buffered.start(a),
+				x2 = sm * mp.au.buffered.end(a);
+
+			bctx.fillRect(x1, 0, x2 - x1, bc.h);
+		}
+		if (r.wimg) {
+			bctx.globalAlpha = 0.6;
+			bctx.filter = light ? '' : 'invert(1)';
+			bctx.drawImage(r.wimg, 0, 0, bc.w, bc.h);
+			bctx.filter = 'invert(0)';
+			bctx.globalAlpha = 1;
+		}
+
+		var step = sm > 1 ? 1 : sm > 0.4 ? 3 : sm > 0.05 ? 30 : 720;
+		bctx.fillStyle = light && !dy ? 'rgba(0,64,0,0.15)' : 'rgba(204,255,128,0.15)';
+		for (var p = step, mins = adur / 10; p <= mins; p += step)
+			bctx.fillRect(Math.floor(sm * p * 10), 0, 2, pc.h);
+
+		step = sm > 0.15 ? 1 : sm > 0.05 ? 10 : 360;
+		bctx.fillStyle = light && !dy ? 'rgba(0,64,0,0.5)' : 'rgba(192,255,96,0.5)';
+		for (var p = step, mins = adur / 60; p <= mins; p += step)
+			bctx.fillRect(Math.floor(sm * p * 60), 0, 2, pc.h);
+
+		step = sm > 0.33 ? 1 : sm > 0.15 ? 5 : sm > 0.05 ? 10 : sm > 0.01 ? 60 : 720;
+		bctx.fillStyle = dz ? '#0f0' : dy ? '#999' : light ? 'rgba(0,64,0,0.9)' : 'rgba(192,255,96,1)';
+		for (var p = step, mins = adur / 60; p <= mins; p += step) {
+			bctx.fillText(p, Math.floor(sm * p * 60 + 3), pc.h / 3);
+		}
+
+		step = sm > 0.2 ? 10 : sm > 0.1 ? 30 : sm > 0.01 ? 60 : sm > 0.005 ? 720 : 1440;
+		bctx.fillStyle = light ? 'rgba(0,0,0,1)' : 'rgba(255,255,255,1)';
+		for (var p = step, mins = adur / 60; p <= mins; p += step)
+			bctx.fillRect(Math.floor(sm * p * 60), 0, 2, pc.h);
+	};
+
+	r.drawpos = function () {
+		var bc = r.buf,
+			pc = r.pos,
+			pctx = pc.ctx,
+			w = 8,
+			apos, adur;
+
+		if (t_redraw) {
+			clearTimeout(t_redraw);
+			t_redraw = 0;
+		}
+		pctx.clearRect(0, 0, pc.w, pc.h);
+
+		if (!mp || !mp.au)
+			return;  // not-init
+
+		if (!isNum(adur = mp.au.duration) || !isNum(apos = mp.au.currentTime) || apos < 0 || adur < apos) {
+			if (Date.now() - mp.au.pt0 < 500)
+				return;
+
+			pctx.fillStyle = light ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.5)';
+			var m = /[?&]th=(opus|owa|caf|mp3)/.exec('' + mp.au.rsrc),
+				txt = mp.au.ded ? L.mm_playerr.replace(':', ' ;_;') :
+					m ? L.mm_bconv.format(m[1]) : L.mm_bload;
+
+			pctx.fillText(txt, 16, pc.h / 1.5);
+			return;  // not-init || unsupp-codec
+		}
+
+		if (bau != mp.au)
+			r.drawbuf();
+
+		if (Date.now() - lastmove < 400) {
+			apos = mousepos;
+			w = 0;
+		}
+
+		var sm = bc.w * 1.0 / adur,
+			t1 = s2ms(adur),
+			t2 = s2ms(apos),
+			x = sm * apos;
+
+		if (w && html_txt != t2) {
+			ebi('np_pos').textContent = html_txt = t2;
+			if (mpl.os_ctl)
+				navigator.mediaSession.setPositionState({
+					'duration': adur,
+					'position': apos,
+					'playbackRate': 1
+				});
+		}
+
+		if (!widget.is_open)
+			return;
+
+		pctx.fillStyle = '#573'; pctx.fillRect((x - w / 2) - 1, 0, w + 2, pc.h);
+		pctx.fillStyle = '#dfc'; pctx.fillRect((x - w / 2), 0, w, pc.h);
+
+		pctx.lineWidth = 2.5;
+		pctx.fillStyle = '#fff';
+
+		var m1 = pctx.measureText(t1),
+			m1b = pctx.measureText(t1 + ":88"),
+			m2 = pctx.measureText(t2),
+			yt = pc.h * 0.94,
+			xt1 = pc.w - (m1.width + 12),
+			xt2 = x < m1.width * 1.4 ? (x + 12) : (Math.min(pc.w - m1b.width, x - 12) - m2.width);
+
+		pctx.strokeText(t1, xt1 + 1, yt + 1);
+		pctx.strokeText(t2, xt2 + 1, yt + 1);
+		pctx.strokeText(t1, xt1, yt);
+		pctx.strokeText(t2, xt2, yt);
+		pctx.fillText(t1, xt1, yt);
+		pctx.fillText(t2, xt2, yt);
+
+		if (sm > 10)
+			t_redraw = setTimeout(r.drawpos, sm > 50 ? 20 : 50);
+	};
+
+	onresize100.add(r.onresize, true);
+	return r;
+})();
+
+
+// volume bar
+var vbar = (function () {
+	var r = {},
+		gradh = -1,
+		lastv = -1,
+		untext = -1,
+		can, ctx, w, h, grad1, grad2;
+
+	r.onresize = function () {
+		if (!widget.is_open && r.can)
+			return;
+
+		r.can = canvas_cfg(ebi('pvol'));
+		can = r.can.can;
+		ctx = r.can.ctx;
+		ctx.font = '.7em sans-serif';
+		ctx.fontVariantCaps = 'small-caps';
+		w = r.can.w;
+		h = r.can.h;
+		r.draw();
+	}
+
+	r.draw = function () {
+		if (!mp)
+			return;
+
+		var gh = h + '' + light,
+			dz = themen == 'dz',
+			dy = themen == 'dy';
+
+		if (gradh != gh) {
+			gradh = gh;
+			grad1 = glossy_grad(r.can, dz ? 120 : 50,
+				dy ? [0, 0, 0, 0] : light ? [50, 55, 52, 48] : [45, 52, 47, 43],
+				dy ? [20, 24, 22, 20] : light ? [54, 60, 52, 47] : [42, 51, 47, 42]);
+			grad2 = glossy_grad(r.can, dz ? 120 : 205,
+				dz ? [100, 100, 100, 100] : dy ? [0, 0, 0, 0] : [10, 15, 13, 10],
+				dz ? [10, 14, 12, 10] : dy ? [90, 90, 90, 90] : [16, 20, 18, 16]);
+		}
+		ctx.fillStyle = grad2; ctx.fillRect(0, 0, w, h);
+		ctx.fillStyle = grad1; ctx.fillRect(0, 0, w * mp.vol, h);
+
+		var vt = 'volume ' + Math.floor(mp.vol * 100),
+			tw = ctx.measureText(vt).width,
+			x = w * mp.vol - tw - 8,
+			li = dy;
+
+		if (mp.vol < 0.5) {
+			x += tw + 16;
+			li = !li;
+		}
+
+		ctx.fillStyle = li ? '#fff' : '#210';
+		ctx.fillText(vt, x, h / 3 * 2);
+
+		clearTimeout(untext);
+		untext = setTimeout(r.draw, 1000);
+	};
+	onresize100.add(r.onresize, true);
+
+	var rect;
+	function mousedown(e) {
+		rect = can.getBoundingClientRect();
+		mousemove(e);
+	}
+	function mousemove(e) {
+		if (e.changedTouches && e.changedTouches.length > 0) {
+			e = e.changedTouches[0];
+		}
+		else if (e.buttons === 0) {
+			can.onmousemove = null;
+			return;
+		}
+
+		var x = e.clientX - rect.left,
+			mul = x * 1.0 / rect.width;
+
+		if (mul > 0.98)
+			mul = 1;
+
+		lastv = Date.now();
+		mp.setvol(mul);
+		r.draw();
+
+		setTimeout(function () {
+			if (IPHONE && mp.au && mul < 0.9 && mp.au.volume == 1)
+				toast.inf(6, 'volume doesnt work because <a href="https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/Using_HTML5_Audio_Video/Device-SpecificConsiderations/Device-SpecificConsiderations.html#//apple_ref/doc/uid/TP40009523-CH5-SW11" target="_blank">apple says no</a>');
+		}, 1);
+	}
+	can.onmousedown = function (e) {
+		if (e.button !== 0)
+			return;
+
+		can.onmousemove = mousemove;
+		mousedown(e);
+	};
+	can.onmouseup = function (e) {
+		if (e.button === 0)
+			can.onmousemove = null;
+	};
+	if (TOUCH) {
+		can.ontouchstart = mousedown;
+		can.ontouchmove = mousemove;
+	}
 	return r;
 })();
 
 
 function seek_au_mul(mul) {
-	if (mp && mp.au)
+	if (mp.au)
 		seek_au_sec(mp.au.duration * mul);
 }
 
 function seek_au_rel(sec) {
-	if (mp && mp.au)
+	if (mp.au)
 		seek_au_sec(mp.au.currentTime + sec);
 }
 
 function seek_au_sec(seek) {
-	if (!mp || !mp.au || !isNum(seek))
+	if (!mp.au)
 		return;
 
 	console.log('seek: ' + seek);
+	if (!isNum(seek))
+		return;
+
 	mp.nopause();
 	mp.au.currentTime = seek;
 
 	if (mp.au.paused)
 		mp.fade_in();
 
-	npui.saveNow(true);
-	npui.repaint();
+	mpui.progress_updater();
 }
 
+
+function song_skip(n, dirskip) {
+	var tid = mp.au && mp.au.evp == get_evpath() ? mp.au.tid : null,
+		ofs = tid ? mp.order.indexOf(tid) : -1;
+
+	if (dirskip && ofs + 1 && ofs > mp.order.length - 2) {
+		toast.inf(10, L.mm_nof);
+		console.log("mm_nof1");
+		mpl.traversals = 0;
+		return;
+	}
+
+	if (tid && !dirskip)
+		play(ofs + n);
+	else
+		play(mp.order[n == -1 ? mp.order.length - 1 : 0]);
+}
 function next_song(e) {
 	ev(e);
-	if (!mp || !mp.order.length)
+	if (QS('.dumb_loader_thing')) {
+		treectl.ls_cb = next_song;
 		return;
-	var i = mp.au ? mp.order.indexOf(mp.au.tid) : -1;
-	i = i < 0 ? 0 : (i + 1) % mp.order.length;
-	play(mp.order[i], true);
+	}
+	if (mp.order.length) {
+		var dirskip = mpl.traversals;
+		mpl.traversals = 0;
+		return song_skip(1, dirskip);
+	}
+	if (mpl.traversals++ < 5) {
+		treectl.ls_cb = next_song;
+		return tree_neigh(1);
+	}
+	toast.inf(10, L.mm_nof);
+	console.log("mm_nof2");
+	mpl.traversals = 0;
 }
-
+function last_song(e) {
+	ev(e);
+	if (mp.order.length) {
+		mpl.traversals = 0;
+		return song_skip(-1, true);
+	}
+	if (mpl.traversals++ < 5) {
+		treectl.ls_cb = last_song;
+		return tree_neigh(-1);
+	}
+	toast.inf(10, L.mm_nof);
+	console.log("mm_nof2");
+	mpl.traversals = 0;
+}
 function prev_song(e) {
 	ev(e);
-	if (!mp || !mp.order.length)
-		return;
+
 	if (mp.au && !mp.au.paused && mp.au.currentTime > 3)
 		return seek_au_sec(0);
-	var i = mp.au ? mp.order.indexOf(mp.au.tid) : 0;
-	i = (i - 1 + mp.order.length) % mp.order.length;
-	play(mp.order[i], true);
-}
 
+	if (QS('.dumb_loader_thing')) {
+		treectl.ls_cb = function () { song_skip(-1); };
+		return;
+	}
+	return song_skip(-1);
+}
 function dl_song() {
 	if (!mp || !mp.au) {
 		var o = QSA('#files a[id]');
@@ -2777,7 +2540,6 @@ function dl_song() {
 	var url = addq(mp.au.osrc, 'cache=987&_=' + ACB);
 	dl_file(url);
 }
-
 function sel_song() {
 	var o = QS('#files tr.play');
 	if (!o)
@@ -2787,39 +2549,213 @@ function sel_song() {
 	msel.selui();
 }
 
+
 function playpause(e) {
+	// must be event-chain
 	ev(e);
-	if (mp && mp.au) {
+	if (mp.au) {
 		if (mp.au.paused)
 			mp.fade_in();
 		else
 			mp.fade_out();
-		npui.tick();
+
+		mpui.progress_updater();
 	}
 	else
 		play(0, true);
-}
+
+	mpl.pp();
+};
+
 
 function mplay(e) {
-	if (mp && mp.au && !mp.au.paused)
+	if (mp.au && !mp.au.paused)
 		return;
+
 	playpause(e);
 }
+
 
 function mpause(e) {
 	if (mp.cd_pause > Date.now() - 100)
 		return;
+
 	if (mp.au && mp.au.paused)
 		return;
+
 	playpause(e);
 }
+
+
+// hook up the widget buttons
+(function () {
+	ebi('bplay').onclick = playpause;
+	ebi('bprev').onclick = prev_song;
+	ebi('bnext').onclick = next_song;
+
+	var bar = ebi('barpos');
+
+	bar.onclick = function (e) {
+		if (!mp.au) {
+			play(0, true);
+			return mp.fade_in();
+		}
+
+		var rect = pbar.buf.can.getBoundingClientRect(),
+			x = e.clientX - rect.left;
+
+		seek_au_mul(x * 1.0 / rect.width);
+	};
+
+	if (!TOUCH) {
+		bar.onwheel = function (e) {
+			var dist = Math.sign(e.deltaY) * 10;
+			if (Math.abs(e.deltaY) < 30 && !e.deltaMode)
+				dist = e.deltaY;
+
+			if (!dist || !mp.au)
+				return true;
+
+			seek_au_rel(dist);
+			ev(e);
+		};
+		ebi('pvol').onwheel = function (e) {
+			var dist = Math.sign(e.deltaY) * 10;
+			if (Math.abs(e.deltaY) < 30 && !e.deltaMode)
+				dist = e.deltaY;
+
+			if (!dist || !mp.au)
+				return true;
+
+			dist *= -1;
+			mp.setvol(Math.round((mp.vol + dist / 500) * 100) / 100 );
+			vbar.draw();
+			ev(e);
+		};
+	}
+})();
+
+
+// periodic tasks
+var mpui = (function () {
+	var r = {},
+		nth = 0,
+		preloaded = null,
+		fpreloaded = null;
+
+	r.progress_updater = function () {
+		//console.trace();
+		timer.add(updater_impl, true);
+	};
+
+	function repreload() {
+		preloaded = fpreloaded = null;
+	}
+
+	function updater_impl() {
+		if (!mp.au) {
+			widget.paused(true);
+			timer.rm(updater_impl);
+			return;
+		}
+
+		var paint = !MOBILE || document.hasFocus();
+
+		var pos = mp.au.currentTime;
+		if (!isNum(pos))
+			pos = 0;
+
+		// indicate playback state in ui
+		widget.paused(mp.au.paused);
+
+		if (paint && ++nth > 69) {
+			// android-chrome breaks aspect ratio with unannounced viewport changes
+			nth = 0;
+			if (MOBILE) {
+				nth = 1;
+				pbar.onresize();
+				vbar.onresize();
+			}
+		}
+		else if (paint) {
+			// draw current position in song
+			if (!mp.au.paused)
+				pbar.drawpos();
+
+			// occasionally draw buffered regions
+			if (nth % 5 == 0)
+				pbar.drawbuf();
+		}
+
+		// preload next song
+		if (!mpl.one && mpl.preload && preloaded != mp.au.rsrc) {
+			var len = mp.au.duration,
+				rem = pos > 1 ? len - pos : 999,
+				full = null;
+
+			if (rem < 7 || (!mpl.fullpre && (rem < 40 || (rem < 90 && pos > 10)))) {
+				preloaded = fpreloaded = mp.au.rsrc;
+				full = false;
+			}
+			else if (rem < 60 && mpl.fullpre && fpreloaded != mp.au.rsrc) {
+				fpreloaded = mp.au.rsrc;
+				full = true;
+			}
+
+			if (full !== null)
+				try {
+					var oi = mp.order.indexOf(mp.au.tid) + 1,
+						evp = get_evpath();
+
+					if (oi >= mp.order.length && (
+							mpl.one ||
+							mpl.pb_mode != 'next' ||
+							mp.au.evp != evp ||
+							ebi('unsearch'))
+						)
+						oi = 0;
+
+					if (oi >= mp.order.length) {
+						if (!mpl.prescan)
+							throw "prescan disabled";
+
+						if (mpl.prescan_evp == evp)
+							throw "evp match";
+
+						if (treectl.trunc)
+							return treectl.showmore(99999, repreload);
+
+						if (mpl.traversals++ > 4) {
+							mpl.prescan_evp = null;
+							toast.inf(10, L.mm_nof);
+							throw L.mm_nof;
+						}
+
+						mpl.prescan_evp = evp;
+						toast.inf(10, L.mm_prescan);
+						treectl.ls_cb = repreload;
+						tree_neigh(1);
+					}
+					else
+						mp.preload(mp.tracks[mp.order[oi]], full);
+				}
+				catch (ex) {
+					console.log("preload failed", ex);
+				}
+		}
+
+		if (mp.au.paused)
+			timer.rm(updater_impl);
+	}
+	return r;
+})();
+
 
 // event from play button next to a file in the list
 function ev_play(e) {
 	ev(e);
 
 	var fade = !mp.au || mp.au.paused;
-	npui.open();
 	play(this.getAttribute('id').slice(1), true);
 	if (fade)
 		mp.fade_in();
@@ -3318,7 +3254,6 @@ function play(tid, is_ev, seek) {
 		return;
 
 	mpl.preload_url = null;
-	npui.beforePlay();
 	mp.nopause();
 	mp.stopfade(true);
 
@@ -3329,10 +3264,30 @@ function play(tid, is_ev, seek) {
 			return toast.warn(10, L.mm_hnf);
 	}
 
-	if (tn >= mp.order.length)
-		tn = 0;
-	else if (tn < 0)
-		tn = mp.order.length - 1;
+	if (tn >= mp.order.length) {
+		if (treectl.trunc)
+			return treectl.showmore(99999, next_song);
+
+		if (mpl.pb_mode == 'loop' || ebi('unsearch')) {
+			tn = 0;
+		}
+		else if (mpl.pb_mode == 'next') {
+			treectl.ls_cb = next_song;
+			return tree_neigh(1);
+		}
+		else return;
+	}
+
+	if (tn < 0) {
+		if (mpl.pb_mode == 'loop') {
+			tn = mp.order.length - 1;
+		}
+		else if (mpl.pb_mode == 'next') {
+			treectl.ls_cb = last_song;
+			return tree_neigh(-1);
+		}
+		else return;
+	}
 
 	tid = mp.order[tn];
 
@@ -3346,6 +3301,7 @@ function play(tid, is_ev, seek) {
 		mp.au = new Audio();
 		mp.au2 = new Audio();
 		mp.set_ev();
+		widget.open();
 	}
 	mp.init_fau();
 
@@ -3357,7 +3313,7 @@ function play(tid, is_ev, seek) {
 		var t = mp.au;
 		mp.au = mp.au2;
 		mp.au2 = t;
-		t.onerror = t.onprogress = t.onended = t.onplaying = t.onpause = t.onloadedmetadata = t.onloadeddata = t.loop = null;
+		t.onerror = t.onprogress = t.onended = t.loop = null;
 		t.ld = 0; //owa
 		mp.set_ev();
 		t = mp.au.currentTime;
@@ -3400,18 +3356,16 @@ function play(tid, is_ev, seek) {
 		scroll2playing();
 
 	try {
-		mpl.np = ft2dict(t_tr, { 'up_ip': 1 });
-		npui.track(tid, url, seek);
-
 		mp.nopause();
-		mp.au.loop = false;
+		mp.au.loop = mpl.loop && !mpl.one;
 		if (mpl.aplay || is_ev !== -1)
 			mp.au.play();
 
 		if (mp.au.paused)
 			autoplay_blocked(seek);
-		else if (seek)
+		else if (seek) {
 			seek_au_sec(seek);
+		}
 
 		if (!seek && !ebi('unsearch')) {
 			t_a.setAttribute('id', 'thx_js');
@@ -3419,10 +3373,17 @@ function play(tid, is_ev, seek) {
 				sethash(oid + getsort());
 			t_a.setAttribute('id', oid);
 		}
+		mpl.np = ft2dict(t_tr, { 'up_ip': 1 });
+
+		pbar.unwave();
+		if (mpl.waves)
+			pbar.loadwaves(url.replace(/\bth=(opus|mp3)&/, '') + '&th=p');
 
 		mpss.go();
+		mpui.progress_updater();
+		pbar.onresize();
+		vbar.onresize();
 		mpl.announce();
-		npui.open();
 		return true;
 	}
 	catch (ex) {
@@ -3443,17 +3404,13 @@ function scroll2playing() {
 
 
 function evau_end(e) {
-	if (npui && npui.onEnded())
+	if (mpl.one)
 		return;
-	if (npui && npui.mode() == 'one') {
-		ev(e);
-		if (mp.au) {
-			mp.au.currentTime = 0;
-			mp.au.play();
-		}
-		return;
-	}
-	next_song(e);
+	if (!mpl.loop)
+		return next_song(e);
+	ev(e);
+	mp.au.currentTime = 0;
+	mp.au.play();
 }
 
 
@@ -3721,6 +3678,15 @@ function eval_hash() {
 	}
 	bcfg_bind(props, 'sbars', 'sbars', true, setsb);
 	setsb();
+
+	// compact media player
+	function setacmp() {
+		clmod(ebi('widget'), 'cmp', props.mcmp);
+		pbar.onresize();
+		vbar.onresize();
+	}
+	bcfg_bind(props, 'mcmp', 'au_compact', false, setacmp);
+	setacmp();
 
 	// toggle bup checksums
 	ebi('uput').onchange = function() {
@@ -5222,7 +5188,7 @@ var showfile = (function () {
 
 	r.tail = function (url, no_push) {
 		r.abrt = new AbortController();
-		wtoggle.setvis();
+		widget.setvis();
 		render([url, '', ''], no_push);
 		var me = r.tail_id = Date.now(),
 			wfp = ebi('wfp'),
@@ -5271,7 +5237,7 @@ var showfile = (function () {
 		r.abrt.abort();
 		r.abrt = null;
 		r.tail_id = -1;
-		wtoggle.setvis();
+		widget.setvis();
 	};
 
 	r.show = function (url, no_push) {
@@ -6109,6 +6075,8 @@ var thegrid = (function () {
 	bcfg_bind(r, 'sel', 'gridsel', false, r.loadsel);
 	bcfg_bind(r, 'en', 'griden', dgrid, function (v) {
 		v ? loadgrid() : r.setvis(true);
+		pbar.onresize();
+		vbar.onresize();
 	});
 	bcfg_bind(r, 'gaen', 'gauto', !!dgauto, function(v) {
 		if (r.en && sread("griden") != 1) {
@@ -6349,8 +6317,8 @@ var ahotkeys = function (e) {
 		if (QS('.opview.act'))
 			return QS('#ops>a').click();
 
-		if (npui.is_open)
-			return npui.close();
+		if (widget.is_open)
+			return widget.close();
 
 		if (showfile.active())
 			return thegrid.setvis(true);
@@ -6470,7 +6438,7 @@ var ahotkeys = function (e) {
 	if (kl == 'p')
 		return playpause() || true;
 
-	n = kl == 'u' ? -15 : kl == 'o' ? 15 : 0;
+	n = kl == 'u' ? -10 : kl == 'o' ? 10 : 0;
 	if (n !== 0)
 		return seek_au_rel(n) || true;
 
@@ -7872,6 +7840,8 @@ var treectl = (function () {
 			return;
 
 		r.gentab(top, ls0);
+		pbar.onresize();
+		vbar.onresize();
 		showfile.addlinks();
 		setTimeout(eval_hash, 1);
 	};
@@ -8215,7 +8185,7 @@ function apply_perms(res) {
 	enre_rw_edit();
 	ebi('new_mdi').innerHTML = has(perms, "delete") ? L.nmd_i1 : L.nmd_i2.format(rw_edit.replace(/,/g, '/'));
 
-	wtoggle.setvis();
+	widget.setvis();
 	thegrid.setvis();
 	if (!have_read && have_write)
 		goto('up2k');
@@ -8597,7 +8567,9 @@ var settheme = (function () {
 		cl = cl.replace(/\b(light|dark|[a-z]{1,2})\b/g, '').replace(/ +/g, ' ');
 		document.documentElement.className = cl + ' ' + theme + ' ';
 
-		npui.repaint();
+		pbar.drawbuf();
+		pbar.drawpos();
+		vbar.draw();
 		showfile.setstyle();
 		bchrome();
 
@@ -8974,9 +8946,8 @@ var msel = (function () {
 			'<textarea name="files" id="ziptxt"></textarea>';
 		frm.style.display = 'none';
 
-		qsr('#np_zipform');
-		frm.id = 'np_zipform';
-		document.body.appendChild(frm);
+		qsr('#widgeti>form');
+		ebi('widgeti').appendChild(frm);
 		var obj = ebi('ziptxt');
 		obj.value = txt;
 		console.log(txt);
@@ -10047,7 +10018,6 @@ function reload_mp() {
 		plays[a].parentNode.innerHTML = '-';
 
 	mp = new MPlayer();
-	npui.newOrder();
 	if (mp.au && mp.au.tid && mp.au.evp == get_evpath()) {
 		var el = QS('a#a' + mp.au.tid);
 		if (el)
@@ -10057,6 +10027,8 @@ function reload_mp() {
 		if (el)
 			clmod(el, 'play', 1);
 	}
+
+	setTimeout(pbar.onresize, 1);
 }
 
 
@@ -10156,7 +10128,7 @@ function reload_browser() {
 	function sel_start(e) {
 		if (e.button !== 0 && e.type !== 'touchstart') return;
 		if (!thegrid.en || !treectl.dsel) return;
-		if (e.target.closest('#npui,#npui_sheetwrap,#wtoggle,#ops,.opview,.doc,.bbox-open')) return;
+		if (e.target.closest('#widget,#ops,.opview,.doc,.bbox-open')) return;
 
 		if (e.target.closest('#gfiles'))
 			ebi('gfiles').style.userSelect = "none";
@@ -10283,10 +10255,9 @@ var mpss = (function() {
 		clearInterval(ssint);
 		ssint = null;
 		if (!mp) return;
-		var base = npui && npui.speed ? npui.speed() : 1;
 		if (afilt.ssg) afilt.ssg.gain.value = 1.0;
-		if (mp.au && mp.au._ss) mp.au.playbackRate = base;
-		if (mp.au2 && mp.au2._ss) mp.au2.playbackRate = base;
+		if (mp.au && mp.au._ss) mp.au.playbackRate = 1.0;
+		if (mp.au2 && mp.au2._ss) mp.au2.playbackRate = 1.0;
 	};
 
 	function detectSilence() {
@@ -10295,13 +10266,12 @@ var mpss = (function() {
 
 		var gain = afilt.ssg.gain;
 		var duration = ae.duration || 0;
-		var base = npui && npui.speed ? npui.speed() : 1;
 
 		var slimit = duration * (config.sthresh / 100);
 		var elimit = duration * (1 - (config.etresh / 100));
 		var in_limits = ae.currentTime < slimit || ae.currentTime > elimit;
 
-		var tspeed = base;
+		var tspeed = 1.0;
 		var tvol = 1.0;
 		var is_silent = false;
 
@@ -10335,7 +10305,7 @@ var mpss = (function() {
 				gain.value += (tvol - gain.value) * config.rspeed;
 			}
 		} else {
-			ae.playbackRate = base;
+			ae.playbackRate = 1.0;
 			gain.value = 1.0;
 		}
 	}
